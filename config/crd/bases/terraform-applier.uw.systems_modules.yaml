@@ -69,6 +69,12 @@ spec:
           spec:
             description: ModuleSpec defines the desired state of Module
             properties:
+              allowLockFileUpdates:
+                description: |-
+                  AllowLockFileUpdates allows terraform init to update provider selections
+                  in the dependency lock file. By default, init runs with
+                  -lockfile=readonly and fails if the lock file would need to change.
+                type: boolean
               autoApply:
                 default: false
                 description: |-
