@@ -24,6 +24,7 @@ spec:
   path: dev/hello
   schedule: "00 */1 * * *"
   planOnly: false
+  allowLockFileUpdates: false
   autoApply: false
   pollInterval: 60
   runTimeout: 900
@@ -108,6 +109,28 @@ All referenced `vars` will be json encoded as key-value pair and written to temp
 
 use `backend` to configure backend of the module. The key/value pair referenced in the module's `backend` will be set when initialising Terraform via `-backend-config="KEY=VALUE"` flag.
 Please note `backend` doesn't setup new backend it only configures existing backend, please see [Partial Configuration](https://developer.hashicorp.com/terraform/language/settings/backends/configuration#partial-configuration) for more info.
+
+### Dependency lock file
+
+By default, terraform-applier runs `terraform init` with `-lockfile=readonly`.
+If init would need to change the provider selections in `.terraform.lock.hcl`
+(for example, to add a provider or resolve a different provider version), the
+run fails instead of using providers that differ from the repository. A module
+that has providers but no committed lock file also fails init.
+
+The lock file must include `linux_amd64` checksums because the applier runs on
+Linux. A lock file generated on macOS may only contain `darwin_amd64` `h1:`
+hashes. Such a lock file fails `init -lockfile=readonly` in the runner with a
+checksum verification error. Regenerate it with:
+
+```shell
+terraform providers lock -platform=linux_amd64
+```
+
+Set `allowLockFileUpdates: true` on a Module to opt out. Init can then add
+providers or change versions in the temporary checkout; those changes are not
+committed. Opted-out modules may download providers more often because the
+plugin cache is not used to bypass checksum verification.
 
 ### Private Module Source
 

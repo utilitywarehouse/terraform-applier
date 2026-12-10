@@ -122,6 +122,12 @@ type ModuleSpec struct {
 	// +kubebuilder:default=false
 	PlanOnly *bool `json:"planOnly,omitempty"`
 
+	// AllowLockFileUpdates allows terraform init to update provider selections
+	// in the dependency lock file. By default, init runs with
+	// -lockfile=readonly and fails if the lock file would need to change.
+	// +optional
+	AllowLockFileUpdates bool `json:"allowLockFileUpdates,omitempty"`
+
 	// AutoApply allows the controller to automatically proceed to 'terraform apply'
 	// for automated triggers (ScheduledRun and PollingRun). This field is
 	// ignored if PlanOnly is set to true.

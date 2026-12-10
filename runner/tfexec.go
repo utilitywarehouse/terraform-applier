@@ -5,8 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"syscall"
+	"time"
 
 	"github.com/hashicorp/terraform-exec/tfexec"
 	tfjson "github.com/hashicorp/terraform-json"
@@ -40,6 +44,10 @@ type tfRunner struct {
 	planFileName    string
 
 	tf *tfexec.Terraform
+
+	terraformExecPath string
+	env               map[string]string
+	lockFileReadOnly  bool
 }
 
 func (r *Runner) NewTFRunner(
@@ -77,6 +85,9 @@ func (r *Runner) NewTFRunner(
 		rootDir:         tmpRoot,
 		workingDir:      filepath.Join(tmpRoot, module.Spec.Path),
 		planFileName:    "plan.out",
+
+		terraformExecPath: r.TerraformExecPath,
+		lockFileReadOnly:  !module.Spec.AllowLockFileUpdates,
 	}
 
 	tfr.tf, err = tfexec.NewTerraform(tfr.workingDir, r.TerraformExecPath)
@@ -131,18 +142,10 @@ func (r *Runner) NewTFRunner(
 		}
 	}
 
-	// For those teams that don't preserve the dependency lock file in their
-	// version control systems between runs, Terraform allows an additional CLI
-	// Configuration setting which tells Terraform to always treat a package in
-	// the cache directory as valid even if there isn't already an entry in the
-	// dependency lock file to confirm it:
-	if !tfr.isLockFileExists() {
-		runEnv["TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE"] = "1"
-	}
-
 	if err := tfr.tf.SetEnv(runEnv); err != nil {
 		return nil, fmt.Errorf("unable to set terraform env: %w", err)
 	}
+	tfr.env = runEnv
 
 	// Setup *.auto.tfvars.json file to auto load TF variables during plan and apply
 	jsonBytes, err := json.Marshal(vars)
@@ -158,48 +161,66 @@ func (r *Runner) NewTFRunner(
 	return tfr, nil
 }
 
-// isLockFileExists checks if ".terraform.lock.hcl" is present in the module's dir
-func (te *tfRunner) isLockFileExists() bool {
-	fileDescriptors, err := os.ReadDir(te.workingDir)
-	if err != nil {
-		return false
-	}
-
-	for _, fd := range fileDescriptors {
-		if fd.Name() == ".terraform.lock.hcl" {
-			return true
-		}
-	}
-	return false
-}
-
 func (te *tfRunner) cleanUp() {
 	sysutil.RemoveAll(te.rootDir)
 }
 
 func (te *tfRunner) init(ctx context.Context, backendConf map[string]string) (string, error) {
 	var out bytes.Buffer
-	te.tf.SetStdout(&out)
-	te.tf.SetStderr(&out)
 
-	opts := []tfexec.InitOption{
-		// unset upgrade so that tf-applier doesn't override providers version in lock file.
-		// tf-applier should always select provider version from the lock file
-		// if lock file is not there TF will download newest available version
-		// that matches the given version constraint of the provider
-		tfexec.Upgrade(false),
+	cmd := exec.CommandContext(ctx, te.terraformExecPath, te.initArgs(backendConf)...)
+	cmd.Dir = te.workingDir
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	cmd.Env = terraformEnv(te.env)
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	cmd.WaitDelay = 60 * time.Second
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		Pdeathsig: syscall.SIGKILL,
+		Setpgid:   true,
 	}
 
-	for k, v := range backendConf {
-		attrStr := fmt.Sprintf("%s=%s", k, v)
-		opts = append(opts, tfexec.BackendConfig(attrStr))
-	}
-
-	if err := te.tf.Init(ctx, opts...); err != nil {
+	if err := cmd.Run(); err != nil {
 		return out.String(), err
 	}
 
 	return out.String(), nil
+}
+
+// initArgs mirrors the arguments terraform-exec builds for init. terraform-exec
+// does not expose -lockfile, so init is run directly instead.
+func (te *tfRunner) initArgs(backendConf map[string]string) []string {
+	args := []string{"init", "-no-color", "-input=false", "-backend=true", "-get=true", "-upgrade=false"}
+	for k, v := range backendConf {
+		args = append(args, "-backend-config="+k+"="+v)
+	}
+	if te.lockFileReadOnly {
+		args = append(args, "-lockfile=readonly")
+	}
+	return args
+}
+
+// terraformEnv builds the environment for Terraform commands. It mirrors
+// terraform-exec's buildEnv, apart from the user agent.
+func terraformEnv(overrides map[string]string) []string {
+	env := make(map[string]string, len(overrides)+5)
+	maps.Copy(env, overrides)
+
+	if _, ok := env["CHECKPOINT_DISABLE"]; !ok {
+		env["CHECKPOINT_DISABLE"] = os.Getenv("CHECKPOINT_DISABLE")
+	}
+	env["TF_IN_AUTOMATION"] = "1"
+	env["TF_LOG"] = ""
+	env["TF_LOG_CORE"] = ""
+	env["TF_LOG_PATH"] = ""
+	env["TF_LOG_PROVIDER"] = ""
+	delete(env, "TF_WORKSPACE")
+
+	out := make([]string, 0, len(env))
+	for k, v := range env {
+		out = append(out, k+"="+v)
+	}
+	return out
 }
 
 func (te *tfRunner) plan(ctx context.Context) (bool, string, error) {
