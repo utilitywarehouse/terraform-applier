@@ -118,6 +118,15 @@ If init would need to change the provider selections in `.terraform.lock.hcl`
 run fails instead of using providers that differ from the repository. A module
 that has providers but no committed lock file also fails init.
 
+The lock file must include `linux_amd64` checksums because the applier runs on
+Linux. A lock file generated on macOS may only contain `darwin_amd64` `h1:`
+hashes. Such a lock file fails `init -lockfile=readonly` in the runner with a
+checksum verification error. Regenerate it with:
+
+```shell
+terraform providers lock -platform=linux_amd64
+```
+
 Set `allowLockFileUpdates: true` on a Module to opt out. Init can then add
 providers or change versions in the temporary checkout; those changes are not
 committed. Opted-out modules may download providers more often because the
