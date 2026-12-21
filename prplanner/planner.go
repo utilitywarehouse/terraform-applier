@@ -92,6 +92,7 @@ func (p *Planner) StartPRPoll(ctx context.Context) {
 }
 
 func (p *Planner) processPullRequest(ctx context.Context, pr *pr, kubeModuleList *tfaplv1beta1.ModuleList) {
+	// Skip cross-repository PRs so untrusted fork code is never planned.
 	if pr.IsCrossRepository {
 		p.Log.Debug("skipping cross-repository pull request", "repo", pr.BaseRepository.Name, "pr", pr.Number)
 		return
@@ -108,6 +109,12 @@ func (p *Planner) processPullRequest(ctx context.Context, pr *pr, kubeModuleList
 	}
 	// only process recently updated PR
 	if time.Since(pr.UpdatedAt) > 24*time.Hour {
+		return
+	}
+
+	// the mirror may not have fetched the PR head yet; retry on the next poll
+	if err := p.Repos.ObjectExists(ctx, pr.BaseRepository.URL, pr.HeadRefOid); err != nil {
+		p.Log.Debug("PR head commit not yet in mirror", "repo", pr.BaseRepository.URL, "commit", pr.HeadRefOid, "pr", pr.Number)
 		return
 	}
 

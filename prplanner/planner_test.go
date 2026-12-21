@@ -2,6 +2,7 @@ package prplanner
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"testing"
 	"time"
@@ -45,6 +46,7 @@ func Test_processPullRequest(t *testing.T) {
 		p.BaseRepository.Name = "foo"
 		p.BaseRepository.URL = "git@github.com:utilitywarehouse/foo.git"
 
+		testGit.EXPECT().ObjectExists(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
 		testGit.EXPECT().BranchCommits(gomock.Any(), gomock.Any(), gomock.Any()).
 			DoAndReturn(func(_ context.Context, _, hash string) ([]repository.CommitInfo, error) {
 				return []repository.CommitInfo{
@@ -84,6 +86,7 @@ func Test_processPullRequest(t *testing.T) {
 		)
 		p.UpdatedAt = time.Now().Add(-time.Hour)
 
+		testGit.EXPECT().ObjectExists(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
 		testGit.EXPECT().BranchCommits(gomock.Any(), gomock.Any(), gomock.Any()).
 			DoAndReturn(func(_ context.Context, _, hash string) ([]repository.CommitInfo, error) {
 				return []repository.CommitInfo{
@@ -109,6 +112,7 @@ func Test_processPullRequest(t *testing.T) {
 		p.BaseRepository.Name = "foo"
 		p.BaseRepository.URL = "git@github.com:utilitywarehouse/foo.git"
 
+		testGit.EXPECT().ObjectExists(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
 		testGit.EXPECT().BranchCommits(gomock.Any(), gomock.Any(), gomock.Any()).
 			DoAndReturn(func(_ context.Context, _, hash string) ([]repository.CommitInfo, error) {
 				return []repository.CommitInfo{
@@ -163,6 +167,20 @@ func Test_processPullRequest_security(t *testing.T) {
 		}
 	})
 
+	t.Run("skip until head commit is mirrored", func(t *testing.T) {
+		testGit := git.NewMockRepositories(gomock.NewController(t))
+		planner := &Planner{
+			Log:   slog.Default(),
+			Repos: testGit,
+		}
+		p := newPR()
+		testGit.EXPECT().
+			ObjectExists(gomock.Any(), "https://github.com/utilitywarehouse/foo.git", testHeadSHA).
+			Return(errors.New("commit not in mirror"))
+
+		planner.processPullRequest(ctx, p, &tfaplv1beta1.ModuleList{})
+	})
+
 	t.Run("look up commits by head SHA", func(t *testing.T) {
 		testGit := git.NewMockRepositories(gomock.NewController(t))
 		planner := &Planner{
@@ -170,6 +188,9 @@ func Test_processPullRequest_security(t *testing.T) {
 			Repos: testGit,
 		}
 		p := newPR()
+		testGit.EXPECT().
+			ObjectExists(gomock.Any(), "https://github.com/utilitywarehouse/foo.git", testHeadSHA).
+			Return(nil)
 		testGit.EXPECT().
 			BranchCommits(gomock.Any(), "https://github.com/utilitywarehouse/foo.git", testHeadSHA).
 			Return([]repository.CommitInfo{}, nil)
