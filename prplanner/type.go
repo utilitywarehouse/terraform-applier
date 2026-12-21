@@ -16,6 +16,7 @@ query ($owner: String!,$repoName: String!, $prNumber: Int! ) {
 
 const prFieldQuery = `
 baseRefName
+isCrossRepository
 baseRepository {
   name
   owner {
@@ -86,17 +87,18 @@ type gitPRResponse struct {
 }
 
 type pr struct {
-	Number         int       `json:"number"`
-	BaseRefName    string    `json:"baseRefName"`
-	BaseRepository prRepo    `json:"baseRepository"`
-	HeadRefName    string    `json:"headRefName"`
-	IsDraft        bool      `json:"isDraft"`
-	Closed         bool      `json:"closed"`
-	Merged         bool      `json:"merged"`
-	MergeCommit    Commit    `json:"mergeCommit"`
-	UpdatedAt      time.Time `json:"updatedAt"`
-	Author         author    `json:"author"`
-	Comments       struct {
+	Number            int       `json:"number"`
+	BaseRefName       string    `json:"baseRefName"`
+	IsCrossRepository bool      `json:"isCrossRepository"`
+	BaseRepository    prRepo    `json:"baseRepository"`
+	HeadRefName       string    `json:"headRefName"`
+	IsDraft           bool      `json:"isDraft"`
+	Closed            bool      `json:"closed"`
+	Merged            bool      `json:"merged"`
+	MergeCommit       Commit    `json:"mergeCommit"`
+	UpdatedAt         time.Time `json:"updatedAt"`
+	Author            author    `json:"author"`
+	Comments          struct {
 		Nodes []prComment `json:"nodes"`
 	} `json:"comments"`
 }

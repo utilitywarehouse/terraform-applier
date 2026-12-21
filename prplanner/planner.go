@@ -92,6 +92,10 @@ func (p *Planner) StartPRPoll(ctx context.Context) {
 }
 
 func (p *Planner) processPullRequest(ctx context.Context, pr *pr, kubeModuleList *tfaplv1beta1.ModuleList) {
+	if pr.IsCrossRepository {
+		p.Log.Debug("skipping cross-repository pull request", "repo", pr.BaseRepository.Name, "pr", pr.Number)
+		return
+	}
 	if pr.Closed && !pr.Merged {
 		return
 	}

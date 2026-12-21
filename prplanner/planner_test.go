@@ -128,6 +128,30 @@ func Test_processPullRequest(t *testing.T) {
 	})
 }
 
+func Test_processPullRequest_security(t *testing.T) {
+	ctx := context.Background()
+
+	newPR := func() *pr {
+		p := generateMockPR(123, "ref1", nil)
+		p.UpdatedAt = time.Now().Add(-time.Hour)
+		p.BaseRepository.Owner.Login = "utilitywarehouse"
+		p.BaseRepository.Name = "foo"
+		p.BaseRepository.URL = "https://github.com/utilitywarehouse/foo.git"
+		return p
+	}
+
+	t.Run("skip cross-repository PR", func(t *testing.T) {
+		planner := &Planner{
+			Log:   slog.Default(),
+			Repos: git.NewMockRepositories(gomock.NewController(t)),
+		}
+		p := newPR()
+		p.IsCrossRepository = true
+
+		planner.processPullRequest(ctx, p, &tfaplv1beta1.ModuleList{})
+	})
+}
+
 func Test_isModuleUpdated(t *testing.T) {
 	tests := []struct {
 		name         string
