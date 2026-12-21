@@ -23,6 +23,11 @@ const (
 	strongBoxIdentityEnv = "TF_APPLIER_STRONGBOX_IDENTITY"
 )
 
+const terraformCLIConfig = `provider_installation {
+  direct {}
+}
+`
+
 //go:generate go run github.com/golang/mock/mockgen -package runner -destination tfexec_mock.go github.com/utilitywarehouse/terraform-applier/runner TFExecuter
 
 type TFExecuter interface {
@@ -40,6 +45,7 @@ type tfRunner struct {
 	moduleName      string
 	moduleNamespace string
 	rootDir         string
+	configDir       string
 	workingDir      string
 	planFileName    string
 
@@ -62,12 +68,16 @@ func (r *Runner) NewTFRunner(
 	if err != nil {
 		return nil, fmt.Errorf("unable to create tmp dir %w", err)
 	}
+	var configDir string
 
 	defer func() {
 		// calling function can only run cleanUp() if TFExecuter is successfully created
 		// hence cleanup temp repo dir if errored
 		if err != nil {
 			sysutil.RemoveAll(tmpRoot)
+			if configDir != "" {
+				sysutil.RemoveAll(configDir)
+			}
 		}
 	}()
 
@@ -79,10 +89,21 @@ func (r *Runner) NewTFRunner(
 		return nil, fmt.Errorf("unable copy module's tf files to tmp dir err:%w", err)
 	}
 
+	configDir, err = os.MkdirTemp("", module.Namespace+"-"+module.Name+"-config-*")
+	if err != nil {
+		return nil, fmt.Errorf("unable to create trusted config dir %w", err)
+	}
+
+	dataDir, cliConfigPath, err := setupTrustedConfigDir(configDir)
+	if err != nil {
+		return nil, err
+	}
+
 	tfr := &tfRunner{
 		moduleName:      module.Name,
 		moduleNamespace: module.Namespace,
 		rootDir:         tmpRoot,
+		configDir:       configDir,
 		workingDir:      filepath.Join(tmpRoot, module.Spec.Path),
 		planFileName:    "plan.out",
 
@@ -112,13 +133,16 @@ func (r *Runner) NewTFRunner(
 		runEnv[key] = envs[key]
 	}
 
-	// HOME is used to setup global '.gitconfig' in current dir
-	runEnv["HOME"] = tfr.workingDir
+	// Keep git, strongbox and terraform runtime state outside the repository
+	// checkout so files from the revision cannot influence trusted config.
+	runEnv["HOME"] = tfr.configDir
 	// setup SB home for terraform remote module
-	runEnv["STRONGBOX_HOME"] = tfr.workingDir
+	runEnv["STRONGBOX_HOME"] = tfr.configDir
+	runEnv["TF_DATA_DIR"] = dataDir
+	runEnv["TF_CLI_CONFIG_FILE"] = cliConfigPath
 
 	if strongboxKeyringData != "" || strongboxIdentityData != "" {
-		err := ensureDecryption(ctx, tfr.workingDir, strongboxKeyringData, strongboxIdentityData)
+		err := ensureDecryption(ctx, tfr.configDir, tfr.workingDir, strongboxKeyringData, strongboxIdentityData)
 		if err != nil {
 			return nil, fmt.Errorf("unable to setup strongbox err:%w", err)
 		}
@@ -136,7 +160,7 @@ func (r *Runner) NewTFRunner(
 
 		// if SSH cred is not set enforce `https` instead of `ssh` protocol
 		if _, ok := runEnv["GIT_SSH_COMMAND"]; !ok {
-			if err := enforceHTTPSGithub(tfr.workingDir); err != nil {
+			if err := enforceHTTPSGithub(tfr.configDir); err != nil {
 				r.Log.Error("unable to override git url", "err", err)
 			}
 		}
@@ -163,6 +187,23 @@ func (r *Runner) NewTFRunner(
 
 func (te *tfRunner) cleanUp() {
 	sysutil.RemoveAll(te.rootDir)
+	if te.configDir != "" {
+		sysutil.RemoveAll(te.configDir)
+	}
+}
+
+func setupTrustedConfigDir(configDir string) (dataDir, cliConfigPath string, err error) {
+	dataDir = filepath.Join(configDir, "terraform-data")
+	if err := os.MkdirAll(dataDir, 0700); err != nil {
+		return "", "", fmt.Errorf("unable to create terraform data dir %w", err)
+	}
+
+	cliConfigPath = filepath.Join(configDir, "terraformrc")
+	if err := os.WriteFile(cliConfigPath, []byte(terraformCLIConfig), 0600); err != nil {
+		return "", "", fmt.Errorf("unable to write terraform cli config %w", err)
+	}
+
+	return dataDir, cliConfigPath, nil
 }
 
 func (te *tfRunner) init(ctx context.Context, backendConf map[string]string) (string, error) {
@@ -282,8 +323,8 @@ func (te *tfRunner) forceUnlock(ctx context.Context, lockID string) (string, err
 
 // enforceHTTPSGithub will push git's `insteadOf` config to override repo remote url
 // git@github.com to https://github.com
-func enforceHTTPSGithub(cwd string) error {
-	gitConfig := filepath.Join(cwd, ".gitconfig")
+func enforceHTTPSGithub(configDir string) error {
+	gitConfig := filepath.Join(configDir, ".gitconfig")
 
 	// convert ssh urls to https to use token
 	urlConfig := `
