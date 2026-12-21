@@ -21,10 +21,13 @@ import (
 
 var cmpIgnoreRandFields = cmpopts.IgnoreFields(tfaplv1beta1.Request{}, "RequestedAt")
 
+const testHeadSHA = "0123456789abcdef0123456789abcdef01234567"
+
 func generateMockPR(num int, ref string, comments []string) *pr {
 	p := &pr{
 		Number:      num,
 		HeadRefName: ref,
+		HeadRefOid:  testHeadSHA,
 	}
 
 	for _, v := range comments {
@@ -37,7 +40,7 @@ func generateMockPR(num int, ref string, comments []string) *pr {
 // expectModulePathHash expects the git lookup of the commit that last touched
 // the module path, which is the identity runs and outputs are keyed by.
 func expectModulePathHash(testGit *git.MockRepositories, module *tfaplv1beta1.Module, hash string) {
-	testGit.EXPECT().Hash(gomock.Any(), module.Spec.RepoURL, "ref1", module.Spec.Path).Return(hash, nil)
+	testGit.EXPECT().Hash(gomock.Any(), module.Spec.RepoURL, testHeadSHA, module.Spec.Path).Return(hash, nil)
 }
 
 func TestCheckPRCommits(t *testing.T) {
@@ -113,9 +116,9 @@ func TestCheckPRCommits(t *testing.T) {
 		wantReq := &tfaplv1beta1.Request{
 			Type: "PullRequestPlan",
 			PR: &tfaplv1beta1.PullRequest{
-				Number:     123,
-				HeadBranch: "ref1",
-				CommentID:  111,
+				Number:    123,
+				HeadSHA:   testHeadSHA,
+				CommentID: 111,
 			},
 		}
 
@@ -182,9 +185,9 @@ func TestCheckPRCommits(t *testing.T) {
 		wantReq := &tfaplv1beta1.Request{
 			Type: "PullRequestPlan",
 			PR: &tfaplv1beta1.PullRequest{
-				Number:     123,
-				HeadBranch: "ref1",
-				CommentID:  111,
+				Number:    123,
+				HeadSHA:   testHeadSHA,
+				CommentID: 111,
 			},
 		}
 
@@ -324,9 +327,9 @@ func TestCheckPRCommits(t *testing.T) {
 		var wantReq = &tfaplv1beta1.Request{
 			Type: "PullRequestPlan",
 			PR: &tfaplv1beta1.PullRequest{
-				Number:     123,
-				HeadBranch: "ref1",
-				CommentID:  111,
+				Number:    123,
+				HeadSHA:   testHeadSHA,
+				CommentID: 111,
 			},
 		}
 
@@ -430,9 +433,9 @@ func TestCheckPRCommits(t *testing.T) {
 		var wantReq = &tfaplv1beta1.Request{
 			Type: "PullRequestPlan",
 			PR: &tfaplv1beta1.PullRequest{
-				Number:     123,
-				HeadBranch: "ref1",
-				CommentID:  111,
+				Number:    123,
+				HeadSHA:   testHeadSHA,
+				CommentID: 111,
 			},
 		}
 
@@ -498,9 +501,9 @@ func TestCheckPRCommits(t *testing.T) {
 		wantReq := &tfaplv1beta1.Request{
 			Type: "PullRequestPlan",
 			PR: &tfaplv1beta1.PullRequest{
-				Number:     123,
-				HeadBranch: "ref1",
-				CommentID:  111,
+				Number:    123,
+				HeadSHA:   testHeadSHA,
+				CommentID: 111,
 			},
 		}
 
@@ -651,7 +654,7 @@ func TestCheckPRCommits(t *testing.T) {
 			},
 		}
 
-		testGit.EXPECT().Hash(gomock.Any(), module.Spec.RepoURL, "ref1", "foo/two").
+		testGit.EXPECT().Hash(gomock.Any(), module.Spec.RepoURL, testHeadSHA, "foo/two").
 			Return("", errors.New("git log failed"))
 
 		if _, err := planner.checkPRCommits(ctx, p, commitsInfo, module); err == nil {
@@ -679,7 +682,7 @@ func TestCheckPRCommits(t *testing.T) {
 			},
 		}
 
-		testGit.EXPECT().Hash(gomock.Any(), module.Spec.RepoURL, "ref1", "foo/two").
+		testGit.EXPECT().Hash(gomock.Any(), module.Spec.RepoURL, testHeadSHA, "foo/two").
 			Return("", nil)
 
 		gotReq, err := planner.checkPRCommits(ctx, p, commitsInfo, module)
@@ -878,9 +881,9 @@ func Test_checkPRCommentsForPlanRequests(t *testing.T) {
 		wantReq := &tfaplv1beta1.Request{
 			Type: "PullRequestPlan",
 			PR: &tfaplv1beta1.PullRequest{
-				Number:     123,
-				HeadBranch: "ref1",
-				CommentID:  111,
+				Number:    123,
+				HeadSHA:   testHeadSHA,
+				CommentID: 111,
 			},
 		}
 
@@ -930,9 +933,9 @@ func Test_checkPRCommentsForPlanRequests(t *testing.T) {
 		wantReq := &tfaplv1beta1.Request{
 			Type: "PullRequestPlan",
 			PR: &tfaplv1beta1.PullRequest{
-				Number:     123,
-				HeadBranch: "ref1",
-				CommentID:  111,
+				Number:    123,
+				HeadSHA:   testHeadSHA,
+				CommentID: 111,
 			},
 		}
 
@@ -985,9 +988,9 @@ func Test_checkPRCommentsForPlanRequests(t *testing.T) {
 		wantReq := &tfaplv1beta1.Request{
 			Type: "PullRequestPlan",
 			PR: &tfaplv1beta1.PullRequest{
-				Number:     123,
-				HeadBranch: "ref1",
-				CommentID:  111,
+				Number:    123,
+				HeadSHA:   testHeadSHA,
+				CommentID: 111,
 			},
 		}
 
@@ -1036,9 +1039,9 @@ func Test_checkPRCommentsForPlanRequests(t *testing.T) {
 		wantReq := &tfaplv1beta1.Request{
 			Type: "PullRequestPlan",
 			PR: &tfaplv1beta1.PullRequest{
-				Number:     123,
-				HeadBranch: "ref1",
-				CommentID:  111,
+				Number:    123,
+				HeadSHA:   testHeadSHA,
+				CommentID: 111,
 			},
 		}
 

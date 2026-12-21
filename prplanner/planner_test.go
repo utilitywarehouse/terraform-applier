@@ -150,6 +150,32 @@ func Test_processPullRequest_security(t *testing.T) {
 
 		planner.processPullRequest(ctx, p, &tfaplv1beta1.ModuleList{})
 	})
+
+	t.Run("skip PR without full head SHA", func(t *testing.T) {
+		planner := &Planner{
+			Log:   slog.Default(),
+			Repos: git.NewMockRepositories(gomock.NewController(t)),
+		}
+		for _, sha := range []string{"", "main", "a1b2c3d4"} {
+			p := newPR()
+			p.HeadRefOid = sha
+			planner.processPullRequest(ctx, p, &tfaplv1beta1.ModuleList{})
+		}
+	})
+
+	t.Run("look up commits by head SHA", func(t *testing.T) {
+		testGit := git.NewMockRepositories(gomock.NewController(t))
+		planner := &Planner{
+			Log:   slog.Default(),
+			Repos: testGit,
+		}
+		p := newPR()
+		testGit.EXPECT().
+			BranchCommits(gomock.Any(), "https://github.com/utilitywarehouse/foo.git", testHeadSHA).
+			Return([]repository.CommitInfo{}, nil)
+
+		planner.processPullRequest(ctx, p, &tfaplv1beta1.ModuleList{})
+	})
 }
 
 func Test_isModuleUpdated(t *testing.T) {

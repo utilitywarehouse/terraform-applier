@@ -287,7 +287,7 @@ Apply complete! Resources: 7 added, 0 changed, 0 destroyed.`,
 					},
 					{
 						Module:     types.NamespacedName{Name: "groups", Namespace: "bar"},
-						Request:    &tfaplv1beta1.Request{Type: tfaplv1beta1.PRPlan, RequestedAt: getMetaTime(1, 4, 2), PR: &tfaplv1beta1.PullRequest{Number: 345, HeadBranch: "dev"}},
+						Request:    &tfaplv1beta1.Request{Type: tfaplv1beta1.PRPlan, RequestedAt: getMetaTime(1, 4, 2), PR: &tfaplv1beta1.PullRequest{Number: 345, HeadSHA: "0123456789abcdef0123456789abcdef01234567"}},
 						StartedAt:  getMetaTime(2, 3, 1),
 						Status:     tfaplv1beta1.StatusOk,
 						Duration:   60 * time.Second,
@@ -433,7 +433,7 @@ func Test_OverrideCheckboxVisibility(t *testing.T) {
 	}
 	prRun := &tfaplv1beta1.Run{
 		Module:       types.NamespacedName{Name: "audit", Namespace: "sys-vault"},
-		Request:      &tfaplv1beta1.Request{Type: tfaplv1beta1.PRPlan, RequestedAt: getMetaTime(2, 0, 0), PR: &tfaplv1beta1.PullRequest{Number: 7, HeadBranch: "feat"}},
+		Request:      &tfaplv1beta1.Request{Type: tfaplv1beta1.PRPlan, RequestedAt: getMetaTime(2, 0, 0), PR: &tfaplv1beta1.PullRequest{Number: 7, HeadSHA: "0123456789abcdef0123456789abcdef01234567"}},
 		StartedAt:    getMetaTime(2, 0, 0),
 		Status:       tfaplv1beta1.StatusOk,
 		CommitHash:   commit,

@@ -27,6 +27,7 @@ baseRepository {
 number
 updatedAt
 headRefName
+headRefOid
 isDraft
 closed
 merged
@@ -92,6 +93,7 @@ type pr struct {
 	IsCrossRepository bool      `json:"isCrossRepository"`
 	BaseRepository    prRepo    `json:"baseRepository"`
 	HeadRefName       string    `json:"headRefName"`
+	HeadRefOid        string    `json:"headRefOid"`
 	IsDraft           bool      `json:"isDraft"`
 	Closed            bool      `json:"closed"`
 	Merged            bool      `json:"merged"`

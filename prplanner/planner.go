@@ -96,6 +96,13 @@ func (p *Planner) processPullRequest(ctx context.Context, pr *pr, kubeModuleList
 		p.Log.Debug("skipping cross-repository pull request", "repo", pr.BaseRepository.Name, "pr", pr.Number)
 		return
 	}
+	// A PR run must reference an immutable commit SHA. Passing a branch or
+	// UI-supplied ref would let Git resolve an attacker-controlled name in the
+	// base repository mirror.
+	if !repository.IsFullCommitHash(pr.HeadRefOid) {
+		p.Log.Debug("skipping pull request without a valid head commit", "repo", pr.BaseRepository.Name, "pr", pr.Number, "headRefOid", pr.HeadRefOid)
+		return
+	}
 	if pr.Closed && !pr.Merged {
 		return
 	}
@@ -104,10 +111,10 @@ func (p *Planner) processPullRequest(ctx context.Context, pr *pr, kubeModuleList
 		return
 	}
 
-	// get list of commits and changed file for the PR branch
-	commitsInfo, err := p.Repos.BranchCommits(ctx, pr.BaseRepository.URL, pr.HeadRefName)
+	// get list of commits and changed file for the PR head commit
+	commitsInfo, err := p.Repos.BranchCommits(ctx, pr.BaseRepository.URL, pr.HeadRefOid)
 	if err != nil {
-		p.Log.Error("unable to commit info", "repo", pr.BaseRepository.URL, "branch", pr.HeadRefName, "pr", pr.Number, "error", err)
+		p.Log.Error("unable to commit info", "repo", pr.BaseRepository.URL, "commit", pr.HeadRefOid, "pr", pr.Number, "error", err)
 		return
 	}
 

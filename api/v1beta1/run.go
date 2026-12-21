@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/utilitywarehouse/git-mirror/repository"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
@@ -101,9 +102,9 @@ type Request struct {
 
 // +kubebuilder:object:generate=false
 type PullRequest struct {
-	Number     int    `json:"num,omitempty"`
-	HeadBranch string `json:"headBranch,omitempty"`
-	CommentID  int    `json:"commentID,omitempty"`
+	Number    int    `json:"num,omitempty"`
+	HeadSHA   string `json:"headSHA,omitempty"`
+	CommentID int    `json:"commentID,omitempty"`
 }
 
 func (req *Request) Validate(module *Module) error {
@@ -122,8 +123,13 @@ func (req *Request) Validate(module *Module) error {
 	}
 
 	// PRPlan requests must carry PR info
-	if req.Type == PRPlan && (req.PR == nil || req.PR.HeadBranch == "") {
-		return fmt.Errorf("'pr' with 'headBranch' is required for %q request type", PRPlan)
+	if req.Type == PRPlan {
+		if req.PR == nil {
+			return fmt.Errorf("'pr' is required for %q request type", PRPlan)
+		}
+		if !repository.IsFullCommitHash(req.PR.HeadSHA) {
+			return fmt.Errorf("'pr.headSHA' must be a full commit SHA for %q request type", PRPlan)
+		}
 	}
 
 	// reject request if apply req is downgraded to plan only to avoid confusion
@@ -180,7 +186,7 @@ func (req *Request) SkipStatusUpdate() bool {
 func (req *Request) RepoRef(module *Module) string {
 	// this is override triggered by user
 	if req.Type == PRPlan {
-		return req.PR.HeadBranch
+		return req.PR.HeadSHA
 	}
 
 	return module.Spec.RepoRef

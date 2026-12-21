@@ -10,7 +10,11 @@ import (
 
 // Repositories allows for mocking out the functionality of git-mirror when
 // testing the full process of an apply run
-// mirror.RepoPool satisfies this interface and drop in replacement
+// mirror.RepoPool satisfies this interface and drop in replacement.
+//
+// Callers must pass full commit SHAs (not branch names) as the revision to
+// Clone, Hash and BranchCommits when planning untrusted PRs, so Git never
+// resolves the ref through shared namespaces such as refs/pull.
 type Repositories interface {
 	Clone(ctx context.Context, remote, dst, reference string, pathspecs []string, rmGitDir bool) (string, error)
 	Hash(ctx context.Context, remote, ref, path string) (string, error)

@@ -72,7 +72,7 @@ func (p *Planner) checkPRCommits(ctx context.Context, pr *pr, commitsInfo []repo
 	// hand-resolved conflict, for instance) is listed without any file. Dedup on
 	// the runner's identity, otherwise no output ever matches and the plan is
 	// re-requested on every poll.
-	modulePathHash, err := p.Repos.Hash(ctx, module.Spec.RepoURL, pr.HeadRefName, module.Spec.Path)
+	modulePathHash, err := p.Repos.Hash(ctx, module.Spec.RepoURL, pr.HeadRefOid, module.Spec.Path)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +148,7 @@ func (p *Planner) checkPRCommentsForPlanRequests(ctx context.Context, pr *pr, mo
 		// match either given name or path
 		if requestedModuleNameOrPath == module.Name || requestedModuleNameOrPath == module.Spec.Path {
 			// get current hash of the module path to create new plan request
-			modulePathHash, err := p.Repos.Hash(ctx, module.Spec.RepoURL, pr.HeadRefName, module.Spec.Path)
+			modulePathHash, err := p.Repos.Hash(ctx, module.Spec.RepoURL, pr.HeadRefOid, module.Spec.Path)
 			if err != nil {
 				return nil, err
 			}
@@ -226,9 +226,9 @@ func (p *Planner) addNewRequest(ctx context.Context, module *tfaplv1beta1.Module
 	}
 
 	req.PR = &tfaplv1beta1.PullRequest{
-		Number:     pr.Number,
-		HeadBranch: pr.HeadRefName,
-		CommentID:  commentID,
+		Number:    pr.Number,
+		HeadSHA:   pr.HeadRefOid,
+		CommentID: commentID,
 	}
 
 	return req, nil
