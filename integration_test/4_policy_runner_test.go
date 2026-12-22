@@ -36,6 +36,7 @@ func TestModuleController_PolicyRunner(t *testing.T) {
 		moduleNamespace = "default"
 		commitHash      = "a1b2c3d4"
 		commitMsg       = "test commit"
+		prCommitHash    = "0123456789abcdef0123456789abcdef01234567"
 	)
 
 	// Wire the shared runner to a real conftest-backed engine evaluating the
@@ -604,8 +605,14 @@ func TestModuleController_PolicyRunner(t *testing.T) {
 		req := tfaplv1beta1.Request{
 			RequestedAt: &metav1.Time{Time: time.Now()},
 			Type:        tfaplv1beta1.PRPlan,
-			PR:          &tfaplv1beta1.PullRequest{Number: 1, HeadBranch: "HEAD"},
+			PR:          &tfaplv1beta1.PullRequest{Number: 1, HeadSHA: prCommitHash},
 		}
+		testRepos.EXPECT().Hash(gomock.Any(), "https://host.xy/dummy/repo.git", prCommitHash, "hello-with-providers").
+			Return(commitHash, nil)
+		testRepos.EXPECT().Clone(gomock.Any(), "https://host.xy/dummy/repo.git", gomock.Any(), prCommitHash, nil, true).
+			DoAndReturn(func(ctx context.Context, remote, dst, ref string, pathspecs []string, rmGitDir bool) (string, error) {
+				return "commit124", os.CopyFS(dst, os.DirFS(filepath.Join("src", "modules")))
+			})
 		module.ObjectMeta.Annotations = map[string]string{
 			tfaplv1beta1.RunRequestAnnotationKey: mustMarshalRequest(t, &req),
 		}

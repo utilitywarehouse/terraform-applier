@@ -19,34 +19,33 @@ import (
 const strongboxKeyRingFile string = ".strongbox_keyring"
 const strongboxIdentityFile string = ".strongbox_identity"
 
-func ensureDecryption(ctx context.Context, cwd string, sbKeyringData string, sbIdentityData string) error {
-
+func ensureDecryption(ctx context.Context, configDir, checkoutDir string, sbKeyringData string, sbIdentityData string) error {
 	if sbKeyringData == "" && sbIdentityData == "" {
 		return nil
 	}
 
-	// setup env for strongbox command
+	// HOME is also used to setup git config in trusted config dir
+	// its also used for strongbox decryption
 	runEnv := []string{
-		// HOME is also used to setup git config in current dir
-		// its also used for strongbox decryption
-		fmt.Sprintf("HOME=%s", cwd),
+		fmt.Sprintf("HOME=%s", configDir),
+		fmt.Sprintf("STRONGBOX_HOME=%s", configDir),
 		fmt.Sprintf("PATH=%s", os.Getenv("PATH")),
 	}
 
 	// setup git config via `strongbox -git-config`
-	if err := setupGitConfigForSB(ctx, cwd, runEnv); err != nil {
+	if err := setupGitConfigForSB(ctx, configDir, runEnv); err != nil {
 		return err
 	}
 
 	if sbIdentityData != "" {
 		// create strongbox identity file this will also be used by
 		// terraform to decrypt remote module secrets using git/SB
-		identityPath := filepath.Join(cwd, strongboxIdentityFile)
+		identityPath := filepath.Join(configDir, strongboxIdentityFile)
 		if err := os.WriteFile(identityPath, []byte(sbIdentityData), 0600); err != nil {
 			return fmt.Errorf("error writing sb identity file %w", err)
 		}
 
-		if err := strongboxAgeRecursiveDecrypt(cwd, sbIdentityData); err != nil {
+		if err := strongboxAgeRecursiveDecrypt(checkoutDir, sbIdentityData); err != nil {
 			return fmt.Errorf("error decrypting via age err:%w", err)
 		}
 	}
@@ -54,13 +53,13 @@ func ensureDecryption(ctx context.Context, cwd string, sbKeyringData string, sbI
 	if sbKeyringData != "" {
 		// create strongbox keyRing file this will also be used by
 		// terraform to decrypt remote module secrets using git/SB
-		keyRingPath := filepath.Join(cwd, strongboxKeyRingFile)
+		keyRingPath := filepath.Join(configDir, strongboxKeyRingFile)
 		if err := os.WriteFile(keyRingPath, []byte(sbKeyringData), 0600); err != nil {
 			return fmt.Errorf("error writing sb keyring file %w", err)
 		}
 
 		// ensure local siv decryption if any
-		if err := runStrongboxDecryption(ctx, cwd, runEnv); err != nil {
+		if err := runStrongboxDecryption(ctx, checkoutDir, runEnv); err != nil {
 			return fmt.Errorf("error decrypting via siv err:%w", err)
 		}
 	}
@@ -68,10 +67,10 @@ func ensureDecryption(ctx context.Context, cwd string, sbKeyringData string, sbI
 	return nil
 }
 
-// setupGitConfigForSB will setup git filters to run strongbox
-func setupGitConfigForSB(ctx context.Context, cwd string, runEnv []string) error {
+// setupGitConfigForSB will setup git filters in the trusted config dir
+func setupGitConfigForSB(ctx context.Context, configDir string, runEnv []string) error {
 	s := exec.CommandContext(ctx, "strongbox", "-git-config")
-	s.Dir = cwd
+	s.Dir = configDir
 	s.Env = runEnv
 	// force kill cmd & child process 5 seconds after sending it sigterm (when ctx is cancelled/timed out)
 	s.WaitDelay = 5 * time.Second
@@ -86,9 +85,9 @@ func setupGitConfigForSB(ctx context.Context, cwd string, runEnv []string) error
 
 // runStrongboxDecryption will try to decrypt files in cwd using given keyRing file
 // make sure HOME or STRONGBOX_HOME is set in runEnv
-func runStrongboxDecryption(ctx context.Context, cwd string, runEnv []string) error {
-	s := exec.CommandContext(ctx, "strongbox", "-decrypt", "-recursive", cwd)
-	s.Dir = cwd
+func runStrongboxDecryption(ctx context.Context, path string, runEnv []string) error {
+	s := exec.CommandContext(ctx, "strongbox", "-decrypt", "-recursive", path)
+	s.Dir = path
 	s.Env = runEnv
 	// force kill cmd & child process 5 seconds after sending it sigterm (when ctx is cancelled/timed out)
 	s.WaitDelay = 5 * time.Second
@@ -101,13 +100,13 @@ func runStrongboxDecryption(ctx context.Context, cwd string, runEnv []string) er
 	return nil
 }
 
-func strongboxAgeRecursiveDecrypt(cwd, sbIdentityData string) error {
+func strongboxAgeRecursiveDecrypt(path, sbIdentityData string) error {
 	identities, err := age.ParseIdentities(strings.NewReader(sbIdentityData))
 	if err != nil {
 		return fmt.Errorf("error parsing age identity file err:%w", err)
 	}
 
-	return filepath.Walk(cwd, func(path string, info os.FileInfo, err error) error {
+	return filepath.Walk(path, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
